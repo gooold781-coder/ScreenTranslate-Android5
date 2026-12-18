@@ -32,7 +32,7 @@ jobs:
       - name: Fix JVM targets
         run: |
           FILE="extracted/ScreenTranslate/app/build.gradle.kts"
-          cat >> "$FILE" <<'EOF'
+          sed -i '/^import .*DownloadConditions$/c\import com.google.mlkit.common.model.DownloadConditions' extracted/ScreenTranslate/app/src/main/java/com/screentranslate/TranslationManager.kt
 
           android {
               compileOptions {
