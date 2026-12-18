@@ -1,10 +1,9 @@
+
 name: Build Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
 
 jobs:
   build:
@@ -29,11 +28,37 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Fix JVM targets
+      - name: Fix project settings
+        shell: bash
         run: |
-          FILE="extracted/ScreenTranslate/app/build.gradle.kts"
-          sed -i '/^import .*DownloadConditions$/c\import com.google.mlkit.common.model.DownloadConditions' extracted/ScreenTranslate/app/src/main/java/com/screentranslate/TranslationManager.kt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
 
+          root = Path("extracted/ScreenTranslate")
+
+          gradle_file = root / "app/build.gradle.kts"
+          source_file = root / "app/src/main/java/com/screentranslate/TranslationManager.kt"
+
+          if not gradle_file.exists():
+              raise SystemExit("Не найден app/build.gradle.kts")
+
+          if not source_file.exists():
+              raise SystemExit("Не найден TranslationManager.kt")
+
+          source = source_file.read_text()
+          source = re.sub(r"(?m)^import .*DownloadConditions.*\n", "", source)
+          source = re.sub(
+              r"(?m)^(package [^\n]+\n)",
+              r"\1\nimport com.google.mlkit.common.model.DownloadConditions\n",
+              source,
+              count=1
+          )
+          source_file.write_text(source)
+
+          with gradle_file.open("a") as f:
+              f.write("""
+          
           android {
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
@@ -42,17 +67,19 @@ jobs:
           }
 
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
+              kotlinOptions.jvmTarget = "17"
           }
-          EOF
+          """)
+
+          print("Настройки проекта обновлены.")
+          PY
 
       - name: Build APK
         run: gradle -p extracted/ScreenTranslate assembleDebug
 
-      - name: Save APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ScreenTranslate-APK
           path: extracted/ScreenTranslate/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
